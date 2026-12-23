@@ -1,0 +1,19 @@
+# Private drawings: never commit
+data/
+
+# Python cache, created automatically
+__pycache__/
+
+# Virtual environments
+.venv/
+venv/
+
+# Jupyter autosave copies (may contain pictures of drawings)
+.ipynb_checkpoints/
+
+# Editor and system files
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
