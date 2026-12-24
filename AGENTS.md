@@ -116,10 +116,53 @@ After the merge, do not use the old branch again. Create a new branch for the ne
 This repository is **public**.
  
 - Never commit the drawings, the feature table, the predictions file or the result forms. They are shared only inside the team: the result forms in the shared Google Docs file, the others in the private team folder.
+- `features_test.csv` is only for D, for the final test. The other members do not download, open or use it, and their AI does not read it.
 - Never use `git add -f` to add an ignored file.
 - Before every commit, check the file list with `git status`.
 - Use only person codes (P1–P7) for the people who made the drawings, never real names.
 - If private data was committed, do not push. If it was already pushed, tell the team lead immediately.
+ 
+### Download and save the data files
+ 
+The data files are not in the repository, so `git pull` does not download them. If a file is missing in `data/`, the AI does not search for it online and does not invent it. It shows the member these steps.
+ 
+**Which files**
+ 
+| Member | Files needed | From |
+|---|---|---|
+| D | `features_dev.csv` | Private team folder |
+| D only | `features_test.csv`, for the final test only | Private team folder |
+| AK | `features_dev.csv` | Private team folder |
+| L | `features_dev.csv`, raw JSON files | Private team folder |
+| H | `predictions_dev.csv`, later `predictions_test.csv` (made by D), raw JSON files | Private team folder |
+| K | None | — |
+ 
+**Steps**
+ 
+1. Open the root folder of the repository and get the newest `main`, so that `.gitignore` is there: `git switch main`, then `git pull`.
+2. If there is no `data/` folder in the root folder, create it: `mkdir data`.
+3. Open the private team folder in the browser and download the files. If the link is missing, ask the team lead. Never write the link in this repository.
+4. Move the files directly into `data/`, without a subfolder. Keep the file names exactly the same. A name such as `features_dev (1).csv` does not work: delete the old file and rename the new one.
+5. Do not open and save a CSV file in Excel, because Excel can change the values.
+ 
+```text
+mldm2-circuit-symbols/
+├── src/
+└── data/
+    ├── features_dev.csv
+    └── P1_main_r1_....json   (raw JSON files, only for L and H)
+```
+ 
+**Check** (run from the root folder)
+ 
+| Command | Expected result |
+|---|---|
+| `git check-ignore data/features_dev.csv` | Prints the file name. If it prints nothing, stop and tell the team lead |
+| `git status` | No file from `data/` in the list |
+| `python -c "import pandas as pd; print(pd.read_csv('data/features_dev.csv').shape)"` | `(1636, 16)`: 5 information columns and 11 features |
+| `python src/load_data.py data` (only for L and H) | First line: `kept: 1636 \| removed: 14` |
+ 
+When the team lead shares a new version, replace the old file and run the scripts again.
  
 ## 6. Machine learning rules
  

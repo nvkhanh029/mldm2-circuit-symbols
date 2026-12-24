@@ -50,12 +50,20 @@ Cleaning is implemented in this project's own code.
 - A removal list of 16 drawings, checked visually (wrong label, stray stroke, extra ink, unfinished), is applied by drawing id.
  
 **Landmark steps**
-- Normalize the size of each drawing.
-- Snap almost-touching strokes.
-- Trim overshoot.
-- Smooth strokes before finding corners.
  
-The thresholds of the landmark steps are not yet fixed (see Section 9).
+All distances are fractions of the drawing size, which is the diagonal of the ink box.
+ 
+| Step | Rule | Threshold |
+|---|---|---|
+| Normalize | Each drawing is scaled so that its size is 1 | — |
+| Snap | Lines closer than this distance count as touching. Landmarks closer than this distance count as one | 4% |
+| Smooth | Before corners are searched, each point is averaged with its neighbours up to this distance | 2% |
+| Corner | A change of direction larger than this angle is a corner | 55° |
+| Dot | A curled stroke smaller than this size, or a tap, is a switch dot. Landmarks inside a dot are ignored | 12% |
+ 
+- Overshoot shorter than the snap distance is already ignored, so there is no separate trimming step.
+- A corner closer to an endpoint than the snap distance is ignored, because it is usually a small hook of the pen.
+- The thresholds were chosen on P1–P5 by comparing the detected landmarks with the ideal number of landmarks of each symbol.
  
 ### 3.4 Data privacy
  
@@ -64,7 +72,21 @@ The thresholds of the landmark steps are not yet fixed (see Section 9).
  
 ## 4. Features
  
-The input to all models is a set of landmark features designed from the strokes of the cleaned JSON drawings: endpoints, junctions, corners, and counts and ratios derived from them. This approach follows a suggestion by the lecturer. The exact feature list is chosen on P1–P5 only.
+The input to all models is a set of 11 features designed from the strokes of the cleaned JSON drawings: landmark features (endpoints, junctions, corners, dots) and simple stroke features. This approach follows a suggestion by the lecturer. The feature list was chosen on P1–P5 only.
+ 
+| Feature | Meaning |
+|---|---|
+| `n_strokes` | Number of strokes |
+| `ink_length` | Total length of all strokes ÷ drawing size |
+| `width_share` | Width ÷ (width + height) |
+| `straightness` | Sum of the start-to-end distances of the strokes ÷ total length |
+| `longest_stroke_share` | Length of the longest stroke ÷ total length |
+| `height_ratio` | Height of the second-tallest stroke ÷ height of the tallest stroke |
+| `n_endpoints` | Number of endpoints: places that only one line leaves |
+| `n_junctions` | Number of junctions: places that three or more lines leave |
+| `n_corners` | Number of corners: places where a line changes direction sharply |
+| `n_dots` | Number of switch dots |
+| `junction_share` | Junctions ÷ (junctions + endpoints) |
  
 ## 5. Experimental protocol
  
@@ -116,8 +138,6 @@ Steps 1 and 2 can run in parallel. Steps 3, 4 and 6 follow in order. Step 5 can 
  
 The following points are not yet decided. They must not be assumed in code, report or slides.
  
-- The exact feature list and its thresholds (chosen on P1–P5 only).
-- The landmark-step thresholds (snap distance, corner angle), chosen on P1–P5 only.
 - Whether to remove further outliers. The team lead decides before any model results are produced.
 - Which method from outside the course to use in step 7, if any.
 - The report template or format, and the submission method (to be confirmed with the lecturer).

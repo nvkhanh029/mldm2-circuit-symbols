@@ -54,7 +54,7 @@ These rules protect the results. Breaking one of them makes the results wrong, e
 2. **Split by person, never at random.** Do not use `train_test_split` or ordinary k-fold on the drawings. Drawings of the same person are similar, so a random split gives scores that are too high.
 3. **Leave-one-person-out:** 5 folds on P1–P5. Each fold trains on four people and validates on the fifth.
 4. **Fit on the training part only.** Standardization, feature selection and PCA are fitted on the four training people of each fold, then applied to the fifth.
-5. **Only landmark features are model inputs.** Never use `id`, `person`, `round` or `device_pair` as input. `label` is the answer to predict, not an input.
+5. **Only the features of the feature table are model inputs** (Section 4.1). Never use `id`, `person`, `round` or `device_pair` as input. `label` is the answer to predict, not an input.
 6. **Never edit the raw JSON files.** Always load drawings with `src/load_data.py`.
 7. **Never invent a result.** Every number in the report and slides must come from code that was run. A missing number is written as `[MISSING: owner]`.
  
@@ -66,7 +66,7 @@ The repository is public. The drawings are private.
 - `figures/` is public. It holds only charts of totals or averages, the PCA and clustering plots, and the pipeline diagram.
 - Contributors are named only by their codes, P1–P7. No real names.
 - Clear the output of a notebook before a commit if it shows drawings or table rows.
-- Private files are shared only in the private team folder. Result forms are shared only in the team's Google Docs file. Its link is never written in this repository.
+- Private files are shared only in the private team folder. Only D downloads and uses `features_test.csv`. The steps to download and save the files are in `AGENTS.md`, Section 5. Result forms are shared only in the team's Google Docs file. Its link is never written in this repository.
 - Run `git status` before each commit. If a file from `data/` is listed, stop and tell VK.
  
 ### 2.3 Code rules
@@ -110,7 +110,7 @@ The fixed choices keep the parts compatible and the results comparable. The owne
  
 | Member | Files owned |
 |---|---|
-| **VK** | `AGENTS.md`, `.gitignore`, `docs/`, `src/load_data.py`, `src/features.py` |
+| **VK** | `AGENTS.md`, `.gitignore`, `docs/`, `src/load_data.py`, `src/features.py`, `src/draw_landmarks.py` |
 | **D** | `src/classification.py` |
 | **AK** | `src/pca.py`, `src/clustering.py` |
 | **L** | `src/data_analysis.py` |
@@ -145,7 +145,7 @@ One row for each drawing. The first five columns are always the same, with the n
 | `round` | Drawing round |
 | `device_pair` | Device used |
 | `label` | Correct symbol. The text is kept exactly as in the JSON |
-| all other columns | Landmark features, numbers only |
+| all other columns | Features, numbers only. The list is in `project-direction.md`, Section 4 |
  
 **Every column after the first five is a feature.** Code must select the features by this rule, not by name. A simple version of the table is shared first. The final version replaces it with the same first five columns but different features, so the same code runs again without changes.
  
@@ -187,8 +187,8 @@ Each file holds one chosen setup for each model. `predictions_dev.csv` therefore
    - **Review:** each pull request is checked before it is merged. It changes only the files of its owner, contains no private data, runs without errors and passes the "Done when" list of its part.
    - **Final version:** all scripts on `main` run in order and give the numbers used in the report and slides.
 2. **Simple feature table.** A few easy features, such as number of strokes, total length and width/height ratio. Save both files of Section 4.1.
-3. **Landmark cleaning**, in this order: normalize the size, snap almost-touching strokes, trim overshoot, smooth before finding corners.
-4. **Landmark features.** Endpoints, junctions, corners, and counts and ratios derived from them.
+3. **Landmark cleaning:** normalize the size, snap almost-touching strokes, smooth before finding corners, ignore landmarks inside switch dots. The thresholds are in `project-direction.md`, Section 3.3.
+4. **Landmark features.** Endpoints, junctions, corners, dots, and ratios derived from them. `src/draw_landmarks.py` draws them for a check by eye.
 5. **Final feature table**, in the same format. After it is shared, the features no longer change.
 6. **Slides, second half:** features, methods, results, discussion, conclusion.
  
@@ -197,7 +197,7 @@ Each file holds one chosen setup for each model. `predictions_dev.csv` therefore
 - Choose all thresholds and the feature list on P1–P5 only.
 - Set distance thresholds as a fraction of the drawing size, not in pixels. Drawing sizes vary a lot.
 - Do not delete short strokes. The dots of a switch are often strokes of length 0.
-- Snapping, trimming and smoothing must not destroy those dots or small parts such as arrowheads.
+- Snapping and smoothing must not destroy those dots or small parts such as arrowheads.
 - Avoid division by zero in ratios. The table must have no empty or infinite values.
 - Landmark detection is not in the lecture slides. Present it as the team's own feature definition.
  
