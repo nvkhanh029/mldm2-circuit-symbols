@@ -1,6 +1,7 @@
-"""Error analysis on the P1-P5 predictions made by D.
+"""Error analysis on the predictions made by D.
 
-Reads data/predictions_dev.csv and reports, for kNN and random forest:
+Reads data/predictions_dev.csv (P1-P5) and, when it exists,
+data/predictions_test.csv (P6-P7), and reports, for kNN and random forest:
 - accuracy and number of errors,
 - the most frequent confused pairs (correct symbol, predicted symbol),
 - the number of errors for each person.
@@ -23,16 +24,19 @@ from load_data import load_drawings
 
 ROOT = Path(__file__).resolve().parent.parent
 PREDICTIONS = ROOT / "data" / "predictions_dev.csv"
+TEST_PREDICTIONS = ROOT / "data" / "predictions_test.csv"
 DATA = ROOT / "data"
 PICTURES = DATA / "error_pictures"
+TEST_PICTURES = PICTURES / "test"
 COLUMNS = ["id", "person", "label", "model", "predicted"]
 MODELS = ["knn", "random_forest"]
 DEV_PEOPLE = {"P1", "P2", "P3", "P4", "P5"}
+TEST_PEOPLE = {"P6", "P7"}
 TOP = 5
 PICTURES_PER_PAIR = 3
 
 
-def read_predictions(path=PREDICTIONS):
+def read_predictions(path, people):
     with open(path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         if reader.fieldnames != COLUMNS:
@@ -44,8 +48,8 @@ def read_predictions(path=PREDICTIONS):
         if len(ids) != len(set(ids)):
             raise ValueError(f"duplicate drawing id for model {model}")
         for r in model_rows:
-            if r["person"] not in DEV_PEOPLE:
-                raise ValueError(f"person outside P1-P5: {r['person']}")
+            if r["person"] not in people:
+                raise ValueError(f"person outside {sorted(people)}: {r['person']}")
     if {r["model"] for r in rows} != set(MODELS):
         raise ValueError(f"expected models {MODELS}")
     return rows
@@ -65,9 +69,10 @@ def most_frequent_pairs(errors, top=TOP):
     return [(pair, n) for pair, n in ranked if n >= cutoff]
 
 
-def print_report(rows):
+def print_report(rows, path, title):
     drawings = len({r["id"] for r in rows})
-    print(f"Predictions: {PREDICTIONS}")
+    print(f"\n########## {title} ##########")
+    print(f"Predictions: {path}")
     print(f"Rows: {len(rows)} | drawings: {drawings} | models: {', '.join(MODELS)}")
 
     for model in MODELS:
@@ -114,13 +119,13 @@ def draw_symbol(ax, drawing):
     ax.axis("off")
 
 
-def draw_error_pictures(rows):
-    drawings, _ = load_drawings(DATA, DEV_PEOPLE)
+def draw_error_pictures(rows, people, out_dir):
+    drawings, _ = load_drawings(DATA, people)
     if not drawings:
         print("\nNo raw JSON drawings in data/: error pictures skipped.")
         return
     by_id = {d["id"]: d for d in drawings}
-    PICTURES.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     for model in MODELS:
         errors = errors_of(rows, model)
         for (label, predicted), n in most_frequent_pairs(errors):
@@ -142,13 +147,21 @@ def draw_error_pictures(rows):
                 )
             fig.suptitle(f"{model}: {label} as {predicted} ({n} errors)", fontsize=10)
             fig.tight_layout(rect=(0, 0, 1, 0.9))
-            out = PICTURES / f"{model}_{label}_as_{predicted}.png"
+            out = out_dir / f"{model}_{label}_as_{predicted}.png"
             fig.savefig(out, dpi=300, bbox_inches="tight")
             plt.close(fig)
             print("saved", out)
 
 
+def analyse(path, people, out_dir, title):
+    rows = read_predictions(path, people)
+    print_report(rows, path, title)
+    draw_error_pictures(rows, people, out_dir)
+
+
 if __name__ == "__main__":
-    rows = read_predictions()
-    print_report(rows)
-    draw_error_pictures(rows)
+    analyse(PREDICTIONS, DEV_PEOPLE, PICTURES, "Development set (P1-P5)")
+    if TEST_PREDICTIONS.exists():
+        analyse(TEST_PREDICTIONS, TEST_PEOPLE, TEST_PICTURES,
+                "Final test set (P6-P7)")
+
