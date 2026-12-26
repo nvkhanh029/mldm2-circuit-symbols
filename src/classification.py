@@ -1,6 +1,8 @@
-"""Leave-one-person-out evaluation on the development table (P1-P5)."""
+"""Run development evaluation by default. --final runs the frozen P6-P7 test once."""
 
+import argparse
 from pathlib import Path
+from time import perf_counter
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -111,10 +113,10 @@ def evaluate(table):
     return scores, pd.concat(winners, ignore_index=True)
 
 
-def save_confusion(model, rows, labels):
+def save_confusion(model, rows, labels, split="dev"):
     counts = confusion_matrix(rows["label"], rows["predicted"], labels=labels)
     matrix = pd.DataFrame(counts, index=labels, columns=labels)
-    matrix.to_csv(f"data/confusion_{model}_dev.csv", index_label="true_label")
+    matrix.to_csv(f"data/confusion_{model}_{split}.csv", index_label="true_label")
     print(model, "pooled accuracy", counts.trace() / counts.sum())
 
     fig, ax = plt.subplots(figsize=(9, 8), layout="constrained")
@@ -124,18 +126,18 @@ def save_confusion(model, rows, labels):
     ax.set_xticks(ticks, labels, rotation=45, ha="right")
     ax.set_yticks(ticks, labels)
     name = "kNN" if model == "knn" else "Random forest"
-    ax.set(title=f"{name}  |  P1–P5 leave-one-person-out", xlabel="Predicted symbol",
+    protocol = "P1–P5 leave-one-person-out" if split == "dev" else "P6–P7 final test"
+    ax.set(title=f"{name}  |  {protocol}", xlabel="Predicted symbol",
            ylabel="True symbol")
     for (i, j), count in np.ndenumerate(counts):
         color = "white" if image.norm(count) > 0.55 else "#153355"
         ax.text(j, i, count, ha="center", va="center", color=color)
     Path("figures").mkdir(exist_ok=True)
-    fig.savefig(f"figures/confusion_{model}_dev.pdf")
+    fig.savefig(f"figures/confusion_{model}_{split}.pdf")
     plt.close(fig)
 
 
-if __name__ == "__main__":
-    dev = pd.read_csv("data/features_dev.csv")
+def run_dev(dev):
     scores, predictions = evaluate(dev)
     scores.to_csv("data/scores_dev.csv", index=False)
     best = scores.drop_duplicates(["model", "kind"])
@@ -145,3 +147,77 @@ if __name__ == "__main__":
     labels = sorted(dev["label"].unique())
     for model, rows in predictions.groupby("model"):
         save_confusion(model, rows, labels)
+
+
+def frozen_models():
+    # Both development winners use all standardized features.
+    yield "knn", KNeighborsClassifier(n_neighbors=1, weights="uniform", metric="minkowski", p=2)
+    yield "random_forest", RandomForestClassifier(
+        n_estimators=200, max_features="sqrt", criterion="gini", max_depth=None,
+        random_state=0, n_jobs=4
+    )
+
+
+def timed_predictions(dev, test, classifier):
+    pipeline = Pipeline([("scale", StandardScaler()), ("classifier", classifier)])
+    X_train, y_train = dev.iloc[:, 5:], dev["label"]
+    X_test = test.iloc[:, 5:]
+    start = perf_counter()
+    pipeline.fit(X_train, y_train)
+    fitted = perf_counter()
+    predicted = pipeline.predict(X_test)
+    end = perf_counter()
+    return predicted, fitted - start, end - fitted
+
+
+def check_split(dev, test):
+    if list(dev.columns[:5]) != INFO or not dev.columns.equals(test.columns):
+        raise ValueError("Inconsistent feature schema or column order")
+    if dev.shape != (1636, 16) or dev["label"].nunique() != 11:
+        raise ValueError("Unexpected development table")
+    for frame, people in [(dev, DEV_PEOPLE), (test, {"P6", "P7"})]:
+        if set(frame["person"]) != people or not frame["id"].is_unique:
+            raise ValueError("Unexpected people or duplicate drawing IDs")
+        if frame.isna().any().any() or not np.isfinite(frame.iloc[:, 5:].to_numpy()).all():
+            raise ValueError("Missing or non-finite values")
+    if set(dev["id"]) & set(test["id"]) or set(test["label"]) != set(dev["label"]):
+        raise ValueError("Overlapping IDs or inconsistent classes")
+
+
+def run_final(dev):
+    output = Path("data/predictions_test.csv")
+    marker = Path("data/final_test.started")
+    if output.exists() or marker.exists():
+        raise FileExistsError("Final test already started. Use saved predictions for analysis.")
+    test = pd.read_csv("data/features_test.csv")
+    check_split(dev, test)
+    # Exclusive creation also blocks two concurrent launches.
+    marker.touch(exist_ok=False)
+    for name, classifier in frozen_models():
+        predicted, train_s, predict_s = timed_predictions(dev, test, classifier)
+        rows = test[["id", "person", "label"]].copy()
+        rows["model"] = name
+        rows["predicted"] = predicted
+        first = name == "knn"
+        rows.to_csv(output, index=False, mode="x" if first else "a", header=first)
+        score = dict(model=name, drawings=len(rows), accuracy=(predicted == rows["label"]).mean(),
+                     train_seconds=train_s, predict_seconds=predict_s)
+        pd.DataFrame([score]).to_csv("data/scores_test.csv", index=False,
+                                     mode="x" if first else "a", header=first)
+        print(score)
+
+    # Charts can be reproduced from disk without running either model again.
+    predictions = pd.read_csv(output)
+    for model, rows in predictions.groupby("model"):
+        save_confusion(model, rows, sorted(dev["label"].unique()), split="test")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--final", action="store_true", help="Run the one-time final evaluation")
+    args = parser.parse_args()
+    dev = pd.read_csv("data/features_dev.csv")
+    if args.final:
+        run_final(dev)
+    else:
+        run_dev(dev)
